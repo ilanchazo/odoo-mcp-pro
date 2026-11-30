@@ -7,11 +7,11 @@ El freno vive en ``OdooConnection.execute_kw``, el único sitio por el que pasa 
 llamada a Odoo: ninguna herramienta del MCP, presente o futura, puede saltárselo.
 
 Principio: lo que no está permitido aquí, está prohibido. El freno no sustituye a
-los permisos de Odoo (reglas 466-471 de Alba, que siguen mandando por debajo):
+los permisos de Odoo del usuario, que siguen mandando por debajo:
 los estrecha. Su trabajo no es frenar a la persona —ella tiene la pantalla—, sino
 frenar los errores de su Claude.
 
-Perfil ``backoffice`` (Alba):
+Perfil ``backoffice`` (puesto de administración y atención; Delymar desde el 30/11/2026):
 - Lee todo lo que su usuario ve en pantalla.
 - Crea presupuestos en BORRADOR, a su nombre, con las líneas dentro, y los corrige
   mientras sigan en borrador y sean suyos. Nunca los confirma, envía ni borra.
@@ -56,6 +56,8 @@ USUARIO_IVAN = 7
 USUARIO_GABRIELA = 6
 
 SUELO_MARGEN = 0.25  # reglas-comerciales §1.1, suelo absoluto no-AEOL
+SUELO_MARGEN_GRANDE = 0.23  # §1.1, pedidos de más de 2.500 € sin IVA (Iván, 02/11/2026)
+UMBRAL_GRANDE = 2500.0
 SUELO_MARGEN_AEOL = 0.18  # §1.5
 TECHO_IMPORTE = 5000.0  # ficha de backoffice: más de 5.000 € es de Iván
 HOLGURA_COMPRA = 0.05  # la compra puede pasar el coste presupuestado un 5 % (+1 €)
@@ -218,7 +220,7 @@ class Freno:
             return
         if method == "unlink":
             raise FrenoError(
-                "no se borra nada desde Claude. Si hay que borrarlo, lo hace Alba en "
+                "no se borra nada desde Claude. Si hay que borrarlo, lo hace la persona en "
                 "pantalla o se lo pide a Iván."
             )
         if method == "load":
@@ -313,7 +315,7 @@ class Freno:
         uid = self._uid()
         destinatario = vals.get("user_id", uid)
         if destinatario not in (uid, USUARIO_IVAN, USUARIO_GABRIELA):
-            raise FrenoError("las actividades van para Alba, Iván o Gabriela.")
+            raise FrenoError("las actividades van para ti, Iván o Gabriela.")
         if not vals.get("res_model_id") or not vals.get("res_id"):
             raise FrenoError(
                 "la actividad necesita res_model_id y res_id; sin res_model_id se pierde "
@@ -330,7 +332,7 @@ class Freno:
         if vals.get("message_type") != "comment" or vals.get("subtype_id") != SUBTIPO_NOTA:
             raise FrenoError(
                 f"solo notas internas: message_type='comment' y subtype_id={SUBTIPO_NOTA}. "
-                "Un correo al cliente lo envía Alba desde Odoo."
+                "Un correo al cliente lo envía la persona desde Odoo, tras el visto bueno."
             )
         if vals.get("model") not in MODELOS_CON_CHATTER or not vals.get("res_id"):
             raise FrenoError("la nota va en un lead, un presupuesto o un contacto.")
@@ -353,7 +355,7 @@ class Freno:
             for lead in leads:
                 if _m2o(lead["user_id"]) != self._uid() or not lead["active"]:
                     raise FrenoError(
-                        f"el lead {lead['id']} no es de Alba o está cerrado: se toca en pantalla."
+                        f"el lead {lead['id']} no es tuyo o está cerrado: se toca en pantalla."
                     )
                 if lead["probability"] >= 100:
                     raise FrenoError(f"el lead {lead['id']} está ganado: no se toca.")
@@ -363,7 +365,7 @@ class Freno:
             for act in self._rpc("mail.activity", "read", [ids], {"fields": ["user_id"]}):
                 if _m2o(act["user_id"]) != self._uid():
                     raise FrenoError(
-                        f"la actividad {act['id']} no es de Alba: no se toca."
+                        f"la actividad {act['id']} no es tuya: no se toca."
                     )
             return
         if model == "purchase.order":
@@ -384,7 +386,7 @@ class Freno:
             {"fields": ["name", "state", "user_id", "partner_id", "order_line"]},
         )
         if len(pedidos) != len(set(ids)):
-            raise FrenoError("algún presupuesto no existe o Alba no lo ve.")
+            raise FrenoError("algún presupuesto no existe o tu usuario no lo ve.")
         for p in pedidos:
             if p["state"] != "draft":
                 raise FrenoError(
@@ -392,7 +394,7 @@ class Freno:
                 )
             if _m2o(p["user_id"]) != self._uid():
                 raise FrenoError(
-                    f"{p['name']} no es de Alba: Claude solo corrige sus presupuestos."
+                    f"{p['name']} no es tuyo: Claude solo corrige tus presupuestos."
                 )
             partner = vals.get("partner_id") or _m2o(p["partner_id"])
             comercial = self._comprobar_cuenta(partner)
@@ -465,14 +467,14 @@ class Freno:
             {"fields": ["name", "state", "user_id", "origin", "order_line"]},
         )
         if len(compras) != len(set(ids)):
-            raise FrenoError("algún pedido de compra no existe o Alba no lo ve.")
+            raise FrenoError("algún pedido de compra no existe o tu usuario no lo ve.")
         for c in compras:
             if c["state"] != "draft":
                 raise FrenoError(
                     f"{c['name']} ya no está en borrador: se toca en pantalla, no desde Claude."
                 )
             if _m2o(c["user_id"]) != self._uid():
-                raise FrenoError(f"{c['name']} no es de Alba: Claude solo corrige los suyos.")
+                raise FrenoError(f"{c['name']} no es tuyo: Claude solo corrige los tuyos.")
             venta = self._venta_confirmada(vals.get("origin", c["origin"]))
             if "order_line" in vals:
                 actuales = {}
@@ -517,7 +519,7 @@ class Freno:
             {"fields": ["id", "name", "state", "order_line", "partner_id"], "limit": 1},
         )
         if not ventas:
-            raise FrenoError(f"el presupuesto {origen} no existe o Alba no lo ve.")
+            raise FrenoError(f"el presupuesto {origen} no existe o tu usuario no lo ve.")
         venta = ventas[0]
         if venta["state"] != "sale":
             raise FrenoError(
@@ -635,7 +637,12 @@ class Freno:
             )
         if venta <= 0 or self._tiene_margen_ok(comercial):
             return
-        suelo = SUELO_MARGEN_AEOL if comercial in PARTNERS_AEOL else SUELO_MARGEN
+        if comercial in PARTNERS_AEOL:
+            suelo = SUELO_MARGEN_AEOL
+        elif importe > UMBRAL_GRANDE:
+            suelo = SUELO_MARGEN_GRANDE
+        else:
+            suelo = SUELO_MARGEN
         margen = (venta - coste) / venta
         if margen < suelo - 1e-9:
             raise FrenoError(
@@ -650,7 +657,7 @@ class Freno:
             "res.partner", "read", [[pid]], {"fields": ["commercial_partner_id"]}
         )
         if not leido:
-            raise FrenoError(f"el contacto {pid} no existe o Alba no lo ve.")
+            raise FrenoError(f"el contacto {pid} no existe o tu usuario no lo ve.")
         comercial = _m2o(leido[0]["commercial_partner_id"]) or pid
         if self._es_cuenta_reservada(comercial):
             raise FrenoError(
@@ -680,12 +687,12 @@ class Freno:
     def _usuario_propio(self, vals: Dict[str, Any]) -> None:
         if "user_id" in vals and vals["user_id"] != self._uid():
             raise FrenoError(
-                "desde Claude todo va a nombre de Alba; el reparto de comercial lo decide Iván."
+                "desde Claude todo va a tu nombre; el reparto de comercial lo decide Iván."
             )
 
     def _legible(self, model: str, res_id: int) -> None:
         if not self._rpc(model, "search", [[["id", "=", res_id]]], {"limit": 1}):
-            raise FrenoError(f"{model} {res_id} no existe o Alba no lo ve.")
+            raise FrenoError(f"{model} {res_id} no existe o tu usuario no lo ve.")
 
     @staticmethod
     def _solo_campos(vals: Dict[str, Any], permitidos: set, que: str) -> None:

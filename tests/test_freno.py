@@ -165,7 +165,7 @@ def test_campos_prohibidos(freno, campo, valor):
 
 
 def test_otro_comercial(freno):
-    with pytest.raises(FrenoError, match="nombre de Alba"):
+    with pytest.raises(FrenoError, match="a tu nombre"):
         crear_so(freno, partner_id=100, user_id=7, order_line=[linea()])
 
 
@@ -182,6 +182,17 @@ def test_sin_coste(freno):
 def test_bajo_suelo(freno):
     with pytest.raises(FrenoError, match="suelo"):
         crear_so(freno, partner_id=100, order_line=[linea(price_unit=2.5)])  # 20 %
+
+
+def test_suelo_23_por_encima_de_2500(freno):
+    # 1.200 uds a 2,60 € = 3.120 € con coste 2 € → 23,1 %: pasa por encima de 2.500 €.
+    crear_so(freno, partner_id=100, order_line=[linea(product_uom_qty=1200, price_unit=2.6)])
+    # Mismo margen por debajo de 2.500 €: para (suelo del 25 %).
+    with pytest.raises(FrenoError, match="25%"):
+        crear_so(freno, partner_id=100, order_line=[linea(product_uom_qty=500, price_unit=2.6)])
+    # Por encima de 2.500 € y al 22 %: para (suelo del 23 %).
+    with pytest.raises(FrenoError, match="23%"):
+        crear_so(freno, partner_id=100, order_line=[linea(product_uom_qty=1200, price_unit=2.56)])
 
 
 def test_bajo_coste(freno):
