@@ -22,6 +22,11 @@ Perfil ``backoffice`` (puesto de administración y atención; Delymar desde el 3
   confirmado, sin pasar del coste presupuestado. Confirmarlo y enviarlo, en pantalla.
 - Nunca borra nada, nunca importa, nunca llama a un método de Odoo.
 
+Perfil ``asistente`` (Ana, asistente de Iván, desde el 04/12/2026): igual que
+``backoffice`` salvo que SÍ trabaja las cuentas reservadas de Iván (etiqueta 90), porque
+su puesto es apoyarle con ellas (Iván, 04/12/2026). Margen, techo de importe, borradores
+y lo que no se envía ni se borra, igual.
+
 Los frenos de negocio (cuentas reservadas, producto genérico, coste, margen, techo
 de importe) son los de ``reglas-comerciales.md`` y de la ficha de backoffice; si
 cambian allí, se cambian aquí.
@@ -188,7 +193,7 @@ def _m2o(value: Any) -> Optional[int]:
 class Freno:
     """Comprueba cada llamada a Odoo contra el perfil antes de enviarla."""
 
-    PERFILES = {"backoffice"}
+    PERFILES = {"backoffice", "asistente"}
 
     def __init__(self, perfil: str, uid_fn: Callable[[], Optional[int]], rpc: Callable):
         if perfil not in self.PERFILES:
@@ -667,6 +672,8 @@ class Freno:
         return comercial
 
     def _es_cuenta_reservada(self, comercial: Optional[int]) -> bool:
+        if self.perfil == "asistente":
+            return False  # Ana lleva las cuentas de Iván (Iván, 04/12/2026)
         return bool(comercial) and ETIQUETA_CUENTA_IVAN in self._etiquetas(comercial)
 
     def _tiene_margen_ok(self, comercial: int) -> bool:

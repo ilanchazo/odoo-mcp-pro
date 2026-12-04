@@ -684,7 +684,7 @@ wheels = [
 
 [[package]]
 name = "mcp-server-odoo"
-version = "1.2.1+nomada.4"
+version = "1.2.1+nomada.5"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

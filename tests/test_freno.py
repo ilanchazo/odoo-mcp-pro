@@ -419,3 +419,43 @@ def test_con_freno_no_se_ofrece_enviar():
     OdooToolHandler(app, Mock(), Mock(), Mock(freno="backoffice"))
     quitadas = {c.args[0] for c in app.remove_tool.call_args_list}
     assert {"post_message", "send_quotation", "delete_record", "import_records"} <= quitadas
+
+
+# --- perfil asistente (Ana, 04/12/2026): cuentas de Iván abiertas, lo demás igual ----
+
+
+@pytest.fixture
+def asistente():
+    return Freno("asistente", lambda: ALBA, rpc)
+
+
+@pytest.mark.parametrize("partner", [200, 201])
+def test_asistente_presupuesta_cuenta_reservada(asistente, partner):
+    crear_so(asistente, partner_id=partner, order_line=[linea()])
+
+
+def test_asistente_lead_de_cuenta_reservada(asistente):
+    asistente.comprobar("crm.lead", "create", [{"name": "x", "email_from": "cecotec@cecotec.es"}], {})
+
+
+def test_asistente_compra_cuenta_reservada(asistente):
+    compra(asistente, partner_id=900, origin="S5", order_line=[lc()])
+
+
+def test_asistente_sigue_sin_confirmar_ni_borrar(asistente):
+    with pytest.raises(FrenoError):
+        asistente.comprobar("sale.order", "action_confirm", [[1]], {})
+    with pytest.raises(FrenoError):
+        asistente.comprobar("sale.order", "unlink", [[1]], {})
+
+
+def test_asistente_fuerza_el_freno(monkeypatch):
+    import mcp_server_odoo.__main__ as arranque
+    from mcp_server_odoo import asistente as arranque_asistente
+    from mcp_server_odoo.config import load_config
+
+    monkeypatch.setenv("ODOO_URL", "https://odoo.example.com")
+    monkeypatch.setenv("ODOO_API_KEY", "x")
+    monkeypatch.delenv("ODOO_MCP_FRENO", raising=False)
+    monkeypatch.setattr(arranque, "main", lambda: load_config().freno)
+    assert arranque_asistente.main() == "asistente"
