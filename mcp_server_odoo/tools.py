@@ -56,6 +56,31 @@ MAX_BULK_SIZE = 1000  # Maximum records per bulk operation
 _current_sub: contextvars.ContextVar[str] = contextvars.ContextVar("_current_sub", default="stdio")
 
 
+def _sin_enlace_gmail(*valores: Any) -> None:
+    """Freno de Nómada (Iván, 04/12/2026): nada de enlaces a Gmail en Odoo.
+
+    Un enlace de Gmail solo lo abre quien tiene ese buzón: Gabriela pulsaba en el
+    aviso de Kins 20 y le salía su bandeja. Lo que diga el correo se copia al
+    chatter. Vale para Claude y Codex, que usan este mismo conector.
+    """
+    def _hay(v: Any) -> bool:
+        if isinstance(v, str):
+            return "mail.google.com" in v
+        if isinstance(v, dict):
+            return any(_hay(x) for x in v.values())
+        if isinstance(v, (list, tuple)):
+            return any(_hay(x) for x in v)
+        return False
+
+    if any(_hay(v) for v in valores):
+        raise ValidationError(
+            "FRENO: el texto lleva un enlace a Gmail (mail.google.com). Solo lo abre "
+            "quien tiene ese buzón. Copia en la nota lo que dice el correo (quién, "
+            "cuándo, cifras, plazos) y quita el enlace (reglas-comerciales.md, "
+            "regla principal)."
+        )
+
+
 class OdooToolHandler:
     """Handles MCP tool requests for Odoo operations."""
 
@@ -693,6 +718,7 @@ class OdooToolHandler:
             Returns:
                 Created record details with ID, URL, and confirmation.
             """
+            _sin_enlace_gmail(values)
             result = await self._handle_create_record_tool(model, values)
             self._track_usage(_current_sub.get(), "create_record")
             return CreateResult(**result)
@@ -721,6 +747,7 @@ class OdooToolHandler:
             Returns:
                 Updated record details with confirmation.
             """
+            _sin_enlace_gmail(values)
             result = await self._handle_update_record_tool(model, record_id, values)
             self._track_usage(_current_sub.get(), "update_record")
             return UpdateResult(**result)
@@ -780,6 +807,7 @@ class OdooToolHandler:
             Returns:
                 List of created record IDs with count and confirmation.
             """
+            _sin_enlace_gmail(vals_list)
             result = await self._handle_create_records_tool(model, vals_list)
             self._track_usage(_current_sub.get(), "create_records")
             return BulkCreateResult(**result)
@@ -811,6 +839,7 @@ class OdooToolHandler:
             Returns:
                 List of updated record IDs with count and confirmation.
             """
+            _sin_enlace_gmail(values)
             result = await self._handle_update_records_tool(model, record_ids, values)
             self._track_usage(_current_sub.get(), "update_records")
             return BulkUpdateResult(**result)
@@ -931,6 +960,7 @@ class OdooToolHandler:
             Returns:
                 Recipients (preview) or the posted message ID and who was emailed.
             """
+            _sin_enlace_gmail(body, subject)
             result = await self._handle_post_message_tool(
                 model,
                 record_id,
